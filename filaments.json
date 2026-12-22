@@ -1,0 +1,41 @@
+{
+ "_help": "Filaments you own: name, colour (hex as it looks printed), td = HueForge transmission distance in mm. make_puzzle.py picks from these; --shop also searches Bambu's PLA Basic and Matte range from HueForge's library and says what to buy.",
+ "owned": [
+  {
+   "name": "Bambu PLA Basic Black",
+   "hex": "#000000",
+   "td": 0.6,
+   "note": "used for the grey test print"
+  },
+  {
+   "name": "Bambu PLA Basic Gray",
+   "hex": "#8e9089",
+   "td": 2.0,
+   "note": "used for the grey test print"
+  },
+  {
+   "name": "Bambu PLA Basic Jade White",
+   "hex": "#ffffff",
+   "td": 5.0,
+   "note": "used for the grey test print"
+  },
+  {
+   "name": "weaties PLA Blue",
+   "hex": "#3232fc",
+   "td": 7.0,
+   "note": "from HueForge personal library"
+  },
+  {
+   "name": "weaties PLA red",
+   "hex": "#fb0007",
+   "td": 7.0,
+   "note": "from HueForge personal library"
+  },
+  {
+   "name": "weaties PLA silk green",
+   "hex": "#1ddbca",
+   "td": 3.0,
+   "note": "from HueForge personal library"
+  }
+ ]
+}

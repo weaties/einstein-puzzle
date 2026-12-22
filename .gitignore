@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+hueforge-backup-*/
+photo/
+test/
+jobs/
+*.stl
+*.3mf
+explainer/photo.jpg
+.DS_Store
+result.json

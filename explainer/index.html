@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einstein tile photo puzzle</title>
+<meta name="claude:search" content="An illustrated explainer of a 3D-printed jigsaw puzzle made from a photo, where every piece is the same aperiodic Spectre monotile. Buttons solve the 128-piece photo puzzle, scramble it, or send every piece into its stacking well in the printed box. Also shows how the photo becomes layered filament, how edge pieces stack, the box key and print times.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1215);--ink:light-dark(#121417,#eceef0);--mute:light-dark(#5b6168,#9aa1a8);--line:light-dark(#dfe2e5,#2a3036);--hero:#1b1f24;--acc:#ff5a36;--sup:#8fc1d4;--card:light-dark(#f3f5f6,#171b1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(32px,6vw,52px);font-weight:700}
+h2{font-size:clamp(26px,4vw,38px);font-weight:700}
+h3{font-size:19px;font-weight:700;line-height:1.2}
+p{margin:0 0 1em;max-width:62ch}
+.band{padding-block:clamp(28px,5vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--hero);color:#eef0f2}
+.hero p{color:#c3c9cf}
+.hero .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:760px){.hero .grid,.two{grid-template-columns:minmax(0,1fr)!important}}
+#stage{width:100%;height:auto;display:block;max-height:78vh}
+.piece{transition:transform 1.5s cubic-bezier(.6,0,.3,1);transform-box:view-box;transform-origin:0 0}
+.boxl{transition:opacity .8s}
+@media(prefers-reduced-motion:reduce){.piece,.boxl{transition:none}}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button.on,#x{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:#c3c9cf;margin-top:14px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-top:22px}
+.step{border-top:3px solid var(--ink);padding-top:12px}
+.step b{font-family:"Space Grotesk",sans-serif;font-size:15px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.alt{background:var(--card)}
+svg text{font-family:Inter,system-ui,sans-serif}
+.big{font-family:"Space Grotesk",sans-serif;font-size:clamp(40px,7vw,64px);font-weight:700;line-height:1}
+.bars{display:grid;gap:10px;margin:18px 0}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:26px;border-radius:4px;background:var(--sup)}
+.bar i.a{background:var(--acc)}
+.bar span{font-size:14px;color:var(--mute)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin-top:20px}
+.thumbs figure{margin:0}.thumbs svg{width:100%;height:auto;display:block}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.note{font-size:14px;color:var(--mute)}
+.tag{display:inline-block;font-size:14px;padding:2px 10px;border-radius:999px;background:var(--acc);color:#fff;font-weight:600}
+.tag.g{background:#2f8f5b}
+</style>
+</head>
+<body>
+<section class="band hero">
+ <div class="wrap grid">
+  <div>
+   <h1>A photo puzzle where every piece is the same shape</h1>
+   <p>Each piece is a Spectre, the "einstein" tile found in 2023: one shape that covers a surface but never makes a repeating pattern. So you can't solve it by spotting a pattern, only by looking at the picture.</p>
+   <p>Give it a photo, pick a shape and a piece size, and it prints the puzzle, a picture lid and a box to keep it in.</p>
+   <div class="row" id="modes" role="group" aria-label="Puzzle view">
+    <button type="button" data-m="solve" class="on" aria-pressed="true">Solved</button>
+    <button type="button" data-m="scramble" aria-pressed="false">Scramble</button>
+    <button type="button" data-m="box" aria-pressed="false">Put in the box</button>
+   </div>
+   <div class="row" style="margin-top:10px"><button type="button" id="edges" aria-pressed="false">Outline edge pieces</button></div>
+   <p class="note" style="color:#9aa1a8;margin-top:14px">The picture is the predicted print: black plastic under white, 0.08 mm layers. In the box, pieces stack up to three deep in each well; the orange wells hold edge pieces that took a scrap from a neighbour.</p>
+  </div>
+  <svg id="stage" viewBox="-112 -112 224 224" role="img" aria-label="The 128-piece photo puzzle; the buttons solve it, scramble it or pack every piece into its well in the box"></svg>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>From photo to print, in one command</h2>
+  <p>The photo is never printed as ink. It's printed as layers of plastic: light shows through thin white plastic over black, so thicker white reads lighter. The printer swaps filament at set heights, and the picture comes from the height of each spot.</p>
+  <svg id="layers" viewBox="0 0 600 150" width="100%" role="img" aria-label="Cross-section: black base, white above 0.88 mm, surface height follows brightness"></svg>
+  <div class="steps" id="steps"></div>
+ </div>
+</section>
+
+<section class="band alt">
+ <div class="wrap two">
+  <div>
+   <h2>Edge pieces stack with the rest</h2>
+   <p>An edge piece is just a whole tile with the border trimmed off. Turned to sit the way its tile would, it fits inside the tile-shaped well, with its curved edges against the wall. So edge pieces share the wells with the interior pieces instead of each needing its own pocket.</p>
+   <p>About one edge piece in five picked up a scrap from a neighbour that was too small to be its own piece. Those go in a few extra wells shaped to fit them (orange in the box above).</p>
+   <div class="row" id="pick" role="group" aria-label="Choose an edge piece"></div>
+  </div>
+  <div class="two" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start">
+   <figure style="margin:0"><svg id="where" viewBox="-104 -104 208 208" width="100%" role="img" aria-label="Where the chosen piece sits in the puzzle"></svg><figcaption>In the puzzle</figcaption></figure>
+   <figure style="margin:0"><svg id="inwell" viewBox="-22 -22 44 44" width="100%" role="img" aria-label="The chosen edge piece lined up inside the tile well"></svg><figcaption>Lined up in a tile well</figcaption></figure>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap two">
+  <div>
+   <h2>A box 38% shallower</h2>
+   <p>The box has to be as big as the picture lid, so the only way to shrink it is to make it shallower. Stacking the edge pieces brings 128 pieces down to <b id="nw"></b> wells, three pieces high at most.</p>
+   <div class="bars">
+    <div class="bar"><span>Pocket per edge piece</span><div><i style="width:100%"></i>20.8 mm</div></div>
+    <div class="bar"><span>Edge pieces stacked</span><div><i class="a" style="width:61.5%"></i>12.8 mm</div></div>
+   </div>
+   <p class="note">200 mm square, 128 small pieces. Box 210 × 210 mm. Two high would need the wells to cover 71% of the floor, which these curvy shapes can't manage, so three high is the practical floor.</p>
+   <h3>Print times (Bambu X2D)</h3>
+   <div class="bars" id="times"></div>
+   <p class="note">One AMS loading for all three. The key is inlaid in the box's first two layers in the second filament.</p>
+  </div>
+  <figure style="margin:0"><svg id="key" viewBox="-108 -108 216 216" width="100%" role="img" aria-label="The solution key on the underside of the box: every piece outline and number"></svg><figcaption>Underside of the box: the answer key. Numbers match the ones on the back of each piece. It's printed mirrored, so it reads right when you turn the box over.</figcaption></figure>
+ </div>
+</section>
+
+<section class="band alt">
+ <div class="wrap">
+  <h2>Pick a shape and how hard it is</h2>
+  <p>Square, rectangle, round, oval, hexagon or heart. Small pieces are about 30 mm, medium 42 mm, large 58 mm. Grey prints in black and white; colour picks up to four filaments and says which to load.</p>
+  <div class="thumbs" id="thumbs"></div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>Where it stands</h2>
+  <div class="steps">
+   <div class="step"><span class="tag g">Tested</span><h3>Pieces fit</h3><p>A four-piece test print with a 0.4 mm gap between pieces fit together well.</p></div>
+   <div class="step"><span class="tag">Next</span><h3>Box and lid</h3><p>Not printed yet. The wells allow 0.7 mm per side, with 0.8 mm walls between them.</p></div>
+   <div class="step"><span class="tag">Next</span><h3>Full puzzle</h3><p>The first full set is about 29 hours of printing across three jobs.</p></div>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; };
+const acc = "#ff5a36", sup = "#8fc1d4";
+
+const steps = [
+ ["Photo", "Cropped to the chosen shape and size, grey or colour."],
+ ["Layers", "Picks filaments and the heights to swap them so the printed colours match the photo best."],
+ ["Pieces", "Cuts the picture into Spectre tiles, edge tiles trimmed straight to the outline, with a 0.4 mm gap."],
+ ["Box", "Packs every piece into stacking wells, adds the picture lid and the answer key, and slices all three print jobs."]];
+document.getElementById("steps").innerHTML = steps.map((s, i) => `<div class="step"><b>Step ${i + 1}</b><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join("");
+
+const times = [["Pieces", 12.27, "12 h 16 m, 66 g"], ["Lid", 9.26, "9 h 16 m, 97 g"], ["Box", 7.29, "7 h 18 m, 165 g"]];
+document.getElementById("times").innerHTML = times.map(t => `<div class="bar"><span>${t[0]}</span><div><i style="width:${t[1] / 12.27 * 100}%"></i>${t[2]}</div></div>`).join("");
+
+// cross-section of the relief
+{
+ const s = document.getElementById("layers"), W = 600, base = 120, k = 40;
+ const z = x => 0.8 + 1.6 * (0.5 + 0.5 * Math.sin(x / 55) * Math.cos(x / 23));
+ let top = `M0,${base}`;
+ for (let x = 0; x <= W; x += 4) top += `L${x},${base - z(x) * k}`;
+ el("path", { d: top + `L${W},${base}Z`, fill: "#f1f1ee", stroke: "#999", "stroke-width": 1 }, s);
+ el("rect", { x: 0, y: base - 0.88 * k, width: W, height: 0.88 * k, fill: "#1b1f24" }, s);
+ el("line", { x1: 0, x2: W, y1: base - 0.88 * k, y2: base - 0.88 * k, stroke: acc, "stroke-width": 2, "stroke-dasharray": "6 4" }, s);
+ el("text", { x: 8, y: base - 0.88 * k - 6, fill: acc, "font-size": 14, "font-weight": 600 }, s).textContent = "swap to white at 0.88 mm";
+ el("text", { x: 8, y: base - 10, fill: "#fff", "font-size": 14 }, s).textContent = "black base";
+ el("text", { x: W - 8, y: 16, fill: "currentColor", "font-size": 14, "text-anchor": "end" }, s).textContent = "taller = lighter, up to 2.4 mm";
+ el("text", { x: W - 8, y: base + 22, fill: "currentColor", "font-size": 13, "text-anchor": "end", opacity: .7 }, s).textContent = "0.08 mm layers";
+}
+
+fetch("geom.json").then(r => r.json()).then(G => {
+ document.getElementById("nw").textContent = G.wellsize[0];
+ // hero: the photo cut into pieces that solve, scramble or pack into the box
+ const st = document.getElementById("stage");
+ const scene = el("g", { class: "piece" }, st);
+ scene.style.transform = "scale(1)";
+ const bx = el("g", { class: "boxl", opacity: 0 }, scene);
+ el("path", { d: G.box.outer, fill: "#2b3138" }, bx);
+ el("path", { d: G.box.recess, fill: "#353c44" }, bx);
+ G.box.wells.forEach(w => el("path", { d: w.d, fill: w.k === "tile" ? sup : acc, "fill-opacity": .35, stroke: w.k === "tile" ? sup : acc, "stroke-width": .5 }, bx));
+ const defs = el("defs", {}, st);
+ const pg = el("g", {}, scene);
+ const ps = G.pieces.map((p, i) => {
+  el("path", { d: p.d }, el("clipPath", { id: "c" + i }, defs));
+  const g = el("g", { class: "piece" }, pg);
+  const im = el("image", { x: -100, y: -100, width: 200, height: 200, "clip-path": `url(#c${i})`, preserveAspectRatio: "none" }, g);
+  const o = el("path", { d: p.d, fill: "none", stroke: "#1b1f24", "stroke-width": .45 }, g);
+  g.style.transform = "matrix(1,0,0,1,0,0)";
+  g.style.transitionDelay = (i % 16) * 0.035 + "s";
+  return { g, im, o, p };
+ });
+ fetch("photo.jpg").then(r => r.blob()).then(b => {
+  const u = URL.createObjectURL(b);
+  ps.forEach(q => q.im.setAttribute("href", u));
+ });
+ // scramble: a jittered grid over a wider table, shown zoomed out, random turns
+ const scr = () => {
+  const n = ps.length, cols = Math.ceil(Math.sqrt(n * 1.1)), rows = Math.ceil(n / cols), R = 140;
+  const cells = [...Array(cols * rows).keys()].sort(() => Math.random() - .5);
+  return ps.map((q, i) => {
+   const c = cells[i], gx = -R + (c % cols + .5) * 2 * R / cols, gy = -R + (Math.floor(c / cols) + .5) * 2 * R / rows;
+   const tx = gx + (Math.random() - .5) * 6, ty = gy + (Math.random() - .5) * 6;
+   const t = Math.random() * 2 * Math.PI - Math.PI, co = Math.cos(t), si = Math.sin(t), [cx, cy] = q.p.c;
+   return `matrix(${co},${si},${-si},${co},${tx - (co * cx - si * cy)},${ty - (si * cx + co * cy)})`;
+  });
+ };
+ const modes = document.getElementById("modes");
+ const set = m => {
+  const T = m === "scramble" ? scr() : null;
+  ps.forEach((q, i) => q.g.style.transform = m === "box" ? `matrix(${G.tf[i].join(",")})` : m === "scramble" ? T[i] : "matrix(1,0,0,1,0,0)");
+  bx.setAttribute("opacity", m === "box" ? 1 : 0);
+  scene.style.transform = m === "scramble" ? "scale(.72)" : "scale(1)";
+  [...modes.children].forEach(b => { const on = b.dataset.m === m; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+ };
+ [...modes.children].forEach(b => b.addEventListener("click", () => set(b.dataset.m)));
+ const eb = document.getElementById("edges");
+ eb.addEventListener("click", () => {
+  const on = eb.getAttribute("aria-pressed") !== "true";
+  eb.setAttribute("aria-pressed", on); eb.classList.toggle("on", on);
+  ps.forEach(q => { if (q.p.e) { q.o.setAttribute("stroke", on ? acc : "#1b1f24"); q.o.setAttribute("stroke-width", on ? 1.2 : .45); } });
+ });
+
+ // edge piece demo
+ const wh = document.getElementById("where"), iw = document.getElementById("inwell"), pick = document.getElementById("pick");
+ const show = k => {
+  const ex = G.demo.edge[k];
+  wh.textContent = ""; iw.textContent = "";
+  G.pieces.forEach(p => el("path", { d: p.d, fill: p.n === ex.n ? acc : "none", stroke: "currentColor", "stroke-opacity": .35, "stroke-width": .5 }, wh));
+  el("path", { d: G.demo.well, fill: sup, "fill-opacity": .35, stroke: sup, "stroke-width": .4 }, iw);
+  el("path", { d: G.demo.tile, fill: "none", stroke: "currentColor", "stroke-opacity": .5, "stroke-width": .3, "stroke-dasharray": "1 .8" }, iw);
+  el("path", { d: ex.al, fill: acc, stroke: "#1b1f24", "stroke-width": .3 }, iw);
+  [...pick.children].forEach((b, j) => { b.classList.toggle("on", j === k); b.setAttribute("aria-pressed", j === k); });
+ };
+ pick.innerHTML = G.demo.edge.map(e => `<button type="button">Piece ${e.n}</button>`).join("");
+ [...pick.children].forEach((b, k) => b.addEventListener("click", () => show(k)));
+ show(0);
+
+ // key
+ const ky = document.getElementById("key");
+ el("path", { d: G.box.outer, fill: "#f3f3f1", stroke: "#888", "stroke-width": .6 }, ky);
+ G.pieces.forEach(p => {
+  el("path", { d: p.d, fill: "none", stroke: "#121417", "stroke-width": .7 }, ky);
+  const t = el("text", { x: p.c[0], y: p.c[1] + 1.6, "font-size": 4.6, "font-weight": 600, "text-anchor": "middle", fill: "#121417" }, ky);
+  t.textContent = p.n;
+ });
+
+ // shape thumbnails
+ const names = { round: "Round, medium", hexagon: "Hexagon, small", heart: "Heart, large", oval: "Oval, medium" };
+ const th = document.getElementById("thumbs");
+ const all = [["Square, small", { pieces: G.pieces, n: G.pieces.length }], ...Object.entries(G.thumbs).map(([k, v]) => [names[k], v])];
+ all.forEach(([name, v]) => {
+  const f = document.createElement("figure");
+  const s = el("svg", { viewBox: "-106 -106 212 212", role: "img", "aria-label": name }, f);
+  v.pieces.forEach(p => el("path", { d: p.d, fill: p.e ? acc : sup, "fill-opacity": p.e ? .85 : .55, stroke: "currentColor", "stroke-width": .8 }, s));
+  const c = document.createElement("figcaption");
+  c.textContent = `${name}: ${v.n} pieces`;
+  f.appendChild(c);
+  th.appendChild(f);
+ });
+});
+}
+</script>
+</body>
+</html>
