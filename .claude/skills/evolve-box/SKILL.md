@@ -5,7 +5,73 @@ description: Use when changing the box, wells, stacking, packing, lid recess, fi
 
 # Evolving the box
 
-## How it works
+There are two boxes. `--box loose` (the default) is the smallest box that holds the pieces flat in
+a few layers. `--box wells` is the puzzle-sized box with a tile-shaped well per stack. Both have
+the picture lid on top and the solution key inlaid in the bottom.
+
+## The loose box (default)
+
+1. **Key scale** (`box.key_needs`, `key_min_scale`). The key is the puzzle's map, shrunk. Every
+   number must fit inside its piece at `key_min_digit` (3 mm cap height), squeezed to
+   `key_digit_width` (0.8) and turned along the piece if that fits better. A tiny edge piece that
+   can't take 3 mm even at full size gets the largest number that fits there, at least
+   `key_floor_digit` (2 mm). A binary search finds the smallest scale where every number still fits.
+   For most puzzles **the key sets the footprint**: small pieces carry 3-digit numbers, so their
+   key barely shrinks.
+2. **Shapes to pack** (`canonical_items`). Each piece is turned into the reference tile's frame (as
+   for the wells). Every piece that lies inside the whole tile is packed as the whole tile: a single
+   shape, so the FFT kernels are shared and a failed placement isn't retried.
+3. **Size** (`plan_loose`). The cavity is a rounded rectangle centred on the key. The smallest
+   cavity is the one where the key (line width included, 1 mm margin, rounded corners) fits under
+   the floor. It then tries ×1.0 … ×3.0 of that. For each size, `pack_layers` fills layer after
+   layer (`loose_gap` 1 mm between pieces, 12 turns). The box is `floor + layers·t + headroom +
+   lid + headroom` tall. The size with the smallest **outer volume** wins. A size whose area bound
+   can't beat the best so far is skipped.
+4. **Body** (`build_loose_box`):
+   - The cavity runs from the floor to the deck.
+   - The lid recess (cavity + `ledge`) runs from the deck to the top, so the lid rests on a 1.5 mm
+     ledge.
+   - The finger notch is on +x.
+   - The key is mirrored, inlaid `key_depth`.
+5. **Lid**: the photo cropped to the lid's aspect around `--focus` (`crop_box`), not the puzzle's
+   framing.
+6. **Message** (`--message`; `front_wall_text`, `floor_text`, `lid_underside_text`):
+   - Debossed 0.6 mm on the front (−y) wall's flat part; reads from the front.
+   - Inlaid 0.4 mm in the floor's top, as a third part of the box in the key's filament. The
+     box's filament changes are then in the key layers and at 1.76–1.96 mm.
+   - Debossed 0.4 mm under the lid, mirrored (not coloured: see `slicing`).
+   - Letters 3–8 mm cap height; a place without room is skipped.
+7. **One plate** (`--one-plate`, in `make_puzzle.py`): `P.key_depth` becomes the height of the first
+   light box layer's bottom, and the floor grows to at least `key_depth + 1.2`. The floor message
+   is debossed. Plate layout: the assembled puzzle beside the lid and box if it fits (3 mm apart),
+   else the lid and box first and each piece packed one by one (1 mm apart, 0.5 mm grid).
+8. **Colours**: the body is in the lightest AMS filament and the key in the darkest. A check
+   requires a luminance contrast ratio of at least `key_min_contrast` (3:1).
+
+Checks:
+- Every piece is in the packing, inside the cavity, at least `loose_gap` from its neighbours.
+- The cavity is deep enough for the layers.
+- Every key number fits at its needed height, and the key is inside the bottom.
+- The key contrast is at least 3:1.
+- The usual manifold, bed and swap checks.
+
+**Not printed yet:** `loose_gap`, `loose_headroom`, `ledge` and the 3 mm digit size are first
+guesses.
+
+### Baseline (loose)
+
+| Job | Pieces | Key scale | Layers | Box | Volume |
+|---|---|---|---|---|---|
+| square small spectre | 128 | 0.87 | 2 (63, 65) | 195 × 195 × 10.8 | 408 cm³ |
+| round medium spectre | 52 | 0.47 | 6 | 111 × 111 × 20.4 | 251 cm³ |
+| heart large spectre | 17 | 0.30 | 8 | 91 × 82 × 25.2 | 186 cm³ |
+
+The wells box for the same three is 564, 564 and 513 cm³. The heart's key reached the search's
+lower bound (0.30), so its footprint is set by the pieces themselves.
+
+## The wells box (`--box wells`)
+
+### How it works
 
 1. **Tile frames** (`cut_puzzle.make_patch`, then `cut_pieces` → `res["frames"]`).
    - Each placed tile gets a 3×3 matrix taking the prototype tile to where it was placed.
@@ -50,14 +116,14 @@ description: Use when changing the box, wells, stacking, packing, lid recess, fi
 - Box, key and lid are closed manifolds, also after re-reading the 3MF.
 - The box G-code changes filament only in the key layers (z ≤ `key_depth` + one layer).
 
-## Baseline: check a change against it
+## Baseline (wells): check a change against it
 
 Run these without slicing (about 90 s each; they can run in parallel), then compare:
 
 ```
 for s in "square small spectre" "round medium spectre" "heart large spectre" "hexagon small spectre" \
          "oval large spectre" "square small hat"; do set -- ${=s}
-  .venv/bin/python make_puzzle.py photo/original.jpg --shape $1 --pieces $2 --tile $3 --name s-$1-$3 --no-slice \
+  .venv/bin/python make_puzzle.py photo/original.jpg --shape $1 --pieces $2 --tile $3 --box wells --name s-$1-$3 --no-slice \
     2>&1 | tr '\r' '\n' | grep -E "stacks:|  packs|^box:|checks:|PROBLEMS"; done
 ```
 

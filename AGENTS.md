@@ -2,8 +2,9 @@
 
 A photo becomes a 3D-printed jigsaw. Every piece is the same aperiodic monotile (curved Spectre by
 default, or the hat). The puzzle comes with a box: the picture is on the lid, the answer key is
-inlaid in the bottom, and inside are wells that the pieces stack in. Everything is sliced for a
-Bambu Lab X2D with an AMS. One command does the whole job. This file says how to run it, how to
+inlaid in the bottom in a contrasting colour, and by default the box is as small as the pieces
+and a legible key allow (`--box wells` gives the older puzzle-sized box with stacking wells).
+Everything goes into one Bambu Studio project, a plate per print, sliced for a Bambu Lab X2D with an AMS. One command does the whole job. This file says how to run it, how to
 change it safely, and what has been learned. `README.md` is the short user-facing version.
 
 ## Skills (read the one that fits before starting)
@@ -25,8 +26,9 @@ colour_plan.py     filament inventory, HueForge TD catalogue, swap solver, heigh
 shapes.py          puzzle outlines (square rectangle round oval hexagon heart), relief mesh
 cut_puzzle.py      tiling + cutting (cut_pieces); still runs alone on a HueForge STL (older path)
 einstein_tiles.py  hat and Spectre substitution tilings (do not edit without a reason)
-box.py             stacking groups, packing, the box body, the key drawing
-print_job.py       3MF -> Bambu Studio project -> sliced G-code, via the hub's tools/bambu/slice.py
+box.py             loose box (key scale, layered packing, size search), wells box (stacking groups), key drawing
+print_job.py       3MF -> Bambu Studio project (a plate per print) -> sliced G-code, via the hub's tools/bambu/slice.py
+use_venv.py        imported first by the runnable scripts: restarts them under .venv/bin/python
 filaments.json     what is on the shelf (name, printed colour, TD, owned)
 explainer/         phone page + friend prompt (artifacts) and build.py, which regenerates their data
 docs/              README figures (make_figures.py draws them from explainer/geom.json; no photo)
@@ -45,8 +47,9 @@ make_relief.py, make_print_job.py, make_test_stl.py   the first HueForge-STL wor
 - **Commit only when asked.** The remote is the private GitHub repo `weaties/einstein-puzzle`
   (branch `main`). Push only when asked, and check that nothing git-ignored or photo-derived is staged.
 - **Verify with numbers, not "it ran".** Every `make_puzzle.py` run ends with checks (closed meshes after
-  a 3MF round trip, every piece inside its well, well spacing, box fits the bed, filament swaps in the
-  G-code match the plan, the box changes filament only in its key layers). Read the `checks:` line, and
+  a 3MF round trip, every piece in the box's packing or its well, every key number legible, key
+  contrast, box fits the bed, each plate's layer height, filament swaps in the G-code match the plan,
+  the box changes filament only in its key layers). Read the `checks:` line, and
   on any change compare against the baseline in `evolve-box`. Look at `overview.png` before reporting.
 - **Fit numbers are measured, not guessed.** Only the 0.4 mm piece gap is printed and confirmed. The
   box, lid and wells are not printed yet: say so whenever you quote them. Log each test print under
@@ -69,12 +72,16 @@ make_relief.py, make_print_job.py, make_test_stl.py   the first HueForge-STL wor
 
 - **Done and verified on screen:**
   - Grey and colour plans, all six shapes, three piece sizes, Spectre and hat.
-  - Edge pieces stack in the tile wells.
+  - Edge pieces stack in the tile wells (`--box wells`).
+  - The loose box (default): square, round and heart checked, round sliced as one three-plate project.
   - `--test N` fit-test slices.
   - The explainer page and the friend prompt.
 - **Printed:** the four-piece Spectre fit test (0.4 mm gap, "fit together pretty well").
-- **Not printed yet:** a box, a lid, a full puzzle. The next useful print is a box-fit coupon (see `fit-test`).
+- **Not printed yet:** a box (loose or wells), a lid, a full puzzle. The next useful print is a box-fit coupon (see `fit-test`).
+- **Machine state:** Bambu Studio has `ApplePersistenceIgnoreState` set, so a crash can't leave a
+  hidden prompt that hangs headless slices (see `slicing`).
 - **Open ideas:**
+  - A smaller key for small pieces (the 3 mm numbers keep the 128-piece key at 0.87x).
   - A box coupon generator.
   - Stacks of 2 in the same footprint (needs about 71% floor coverage; see `evolve-box`).
   - Colour: the owned blue, red and silk green don't help portraits. The best shop set was Matte

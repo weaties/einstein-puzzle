@@ -8,6 +8,8 @@ full height, printed Black -> Grey -> White with filament swaps on 0.08 mm layer
 import argparse
 from pathlib import Path
 
+import use_venv  # noqa: F401  (restarts under .venv/bin/python if needed)
+
 import numpy as np
 import trimesh
 from PIL import Image, ImageFilter, ImageOps

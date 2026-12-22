@@ -14,6 +14,8 @@ Z is never changed, so HueForge's filament-swap heights still apply.
 from __future__ import annotations
 
 import argparse
+import use_venv  # noqa: F401  (restarts under .venv/bin/python if needed)
+
 import base64
 import io
 import json

@@ -13,6 +13,8 @@ Fit-critical numbers are measured, not remembered. Today only one is confirmed:
 | Piece to well clearance (`BoxParams.pocket_clear`) | 0.7 mm/side | borrowed from the hub's tool-pocket test, not tried with pieces |
 | Wall between wells (`BoxParams.spacing`) | 0.8 mm | not printed |
 | Lid to recess (`BoxParams.lid_clear`) | 0.35 mm/side | not printed |
+| Lid ledge, loose box (`BoxParams.ledge`) | 1.5 mm | not printed |
+| Key numbers, loose box (`key_min_digit`, `key_digit_width`) | 3 mm tall, 80% wide, 2 layers | not printed: is a 3 mm squeezed number readable on the bottom face? |
 | Key inlay (`key_depth`, `key_line`) | 0.4 deep, 0.7 lines | not printed |
 
 ## Piece fit

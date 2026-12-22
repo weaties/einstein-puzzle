@@ -7,6 +7,8 @@ side walls and a flat bottom at z = 0. Also writes a HueForge-style _describe.tx
 import sys
 from pathlib import Path
 
+import use_venv  # noqa: F401  (restarts under .venv/bin/python if needed)
+
 import numpy as np
 import trimesh
 

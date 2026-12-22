@@ -22,6 +22,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import use_venv  # noqa: F401  (restarts under .venv/bin/python if needed)
+
 import numpy as np
 import trimesh
 
