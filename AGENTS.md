@@ -29,6 +29,7 @@ box.py             stacking groups, packing, the box body, the key drawing
 print_job.py       3MF -> Bambu Studio project -> sliced G-code, via the hub's tools/bambu/slice.py
 filaments.json     what is on the shelf (name, printed colour, TD, owned)
 explainer/         phone page + friend prompt (artifacts) and build.py, which regenerates their data
+docs/              README figures (make_figures.py draws them from explainer/geom.json; no photo)
 jobs/<name>/       one folder per run (git-ignored): print files, README, overview.png, pieces.json
 photo/, test/      personal photos and old test material (git-ignored)
 make_relief.py, make_print_job.py, make_test_stl.py   the first HueForge-STL workflow, kept working
@@ -41,7 +42,8 @@ make_relief.py, make_print_job.py, make_test_stl.py   the first HueForge-STL wor
   unless asked. Artifacts start private to the owner; say so whenever one contains a photo.
 - **Install nothing system-wide without asking.** Python packages go in `.venv` only; run everything as
   `.venv/bin/python …`.
-- **Commit only when asked.** The repo is local (no remote, no commits yet).
+- **Commit only when asked.** The remote is the private GitHub repo `weaties/einstein-puzzle`
+  (branch `main`). Push only when asked, and check that nothing git-ignored or photo-derived is staged.
 - **Verify with numbers, not "it ran".** Every `make_puzzle.py` run ends with checks (closed meshes after
   a 3MF round trip, every piece inside its well, well spacing, box fits the bed, filament swaps in the
   G-code match the plan, the box changes filament only in its key layers). Read the `checks:` line, and
