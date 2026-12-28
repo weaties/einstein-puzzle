@@ -35,16 +35,26 @@ the picture lid on top and the solution key inlaid in the bottom.
    - The key is mirrored, inlaid `key_depth`.
 5. **Lid**: the photo cropped to the lid's aspect around `--focus` (`crop_box`), not the puzzle's
    framing.
-6. **Message** (`--message`; `front_wall_text`, `floor_text`, `lid_underside_text`):
-   - Debossed 0.6 mm on the front (−y) wall's flat part; reads from the front.
-   - Inlaid 0.4 mm in the floor's top, as a third part of the box in the key's filament. The
-     box's filament changes are then in the key layers and at 1.76–1.96 mm.
-   - Debossed 0.4 mm under the lid, mirrored (not coloured: see `slicing`).
-   - Letters 3–8 mm cap height; a place without room is skipped.
+6. **Lid frame, snap and message**:
+   - The lid's picture has a full-height frame (`lid_frame` 2 mm, in the lightest filament), so
+     its edge is solid all round (a dark picture edge would otherwise be 0.8 mm tall).
+   - Snap (`add_snaps`, loose box only): a V ridge, 12 mm long, centred on the recess's front and
+     back walls (the finger notch is on +x), reaching `snap_interference` 0.25 mm into the lid's
+     path; a groove `snap_slack` 0.15 mm bigger in the lid's edge. Seated, box and lid don't
+     overlap (checked: 0 mm³; an ungrooved lid would overlap the ridges by 1 mm³). **Not printed
+     yet**: the interference is a guess. Print a coupon before trusting it.
+   - Message (`--message`, `make_puzzle.caption`): drawn into the lid's sampled picture before
+     the height map, white with a black outline, 3.5–7 mm caps, along the bottom inside the
+     frame. It was on the box (front wall, floor) and under the lid before 2026-12-23; the user
+     wants it only in the lid's picture. On one plate a box message could only be same-colour
+     anyway (the box's one colour change belongs to the key).
 7. **One plate** (`--one-plate`, in `make_puzzle.py`): `P.key_depth` becomes the height of the first
-   light box layer's bottom, and the floor grows to at least `key_depth + 1.2`. The floor message
-   is debossed. Plate layout: the assembled puzzle beside the lid and box if it fits (3 mm apart),
-   else the lid and box first and each piece packed one by one (1 mm apart, 0.5 mm grid).
+   light box layer's bottom, and the floor grows to at least `key_depth + 1.2`.
+   Plate layout: the assembled puzzle beside the lid and box if it fits (3 mm apart),
+   else the lid and box first and each piece packed one by one (1 mm apart, 0.5 mm grid)
+   (`pack_plate`). Without `--size`, `plate_fit` tries sizes in 2D (`cut_puzzle.tile_2d`, `plan_loose`,
+   `pack_plate`): it steps up from 2 tiles until one fits, bisects, then tries 3 mm above, since the
+   tiling and box change with size and fitting is not monotonic (150 mm fails, 151 and 153 fit).
 8. **Colours**: the body is in the lightest AMS filament and the key in the darkest. A check
    requires a luminance contrast ratio of at least `key_min_contrast` (3:1).
 

@@ -58,14 +58,16 @@ class BoxParams:
     key_digit_width: float = 0.8 # key numbers are squeezed to this width: 3-digit numbers fit small pieces
     key_floor_digit: float = 2.0 # tiny edge pieces that cannot take key_min_digit even at full size: no smaller than this
     key_min_contrast: float = 3.0  # luminance contrast ratio, key filament : box filament (WCAG large text)
-    # the message (--message): debossed in the box's front wall and under the lid, and inlaid in the
-    # key's filament on the box's inside floor
-    msg_wall_depth: float = 0.6  # deboss into the front wall (the thinnest wall there is the 2 mm rim)
-    msg_lid_depth: float = 0.4   # deboss under the lid (its base is 1.2 mm; 0.8 mm of opaque base stays)
-    msg_floor_depth: float = 0.4 # inlay in the box floor's top face (two 0.2 mm layers)
-    msg_max_cap: float = 8.0     # letters no bigger than this (cap height, mm)
-    msg_min_cap: float = 3.0     # nor smaller: below this the message is left off with a warning
-    msg_margin: float = 2.0      # clear of the wall's edges and corners
+    # the message (--message) is a caption in the lid's picture (make_puzzle.caption): these bound its letters
+    msg_max_cap: float = 7.0     # cap height, mm
+    msg_min_cap: float = 3.5     # below this the message is left off with a warning
+    # the lid snaps in (loose box): a ridge on the recess wall, front and back, clicks into a groove in
+    # the lid's edge. NOT PRINTED YET: the interference is a guess until a coupon is tried.
+    lid_frame: float = 2.0       # full-height frame round the lid's picture: a solid edge for the groove
+    snap_len: float = 12.0       # ridge length along the wall, mm
+    snap_half_h: float = 0.6     # half the ridge's height (it is a V: 45 degrees or so, prints without support)
+    snap_interference: float = 0.25  # how far the ridge reaches into the lid's path (the walls flex this much)
+    snap_slack: float = 0.15     # the lid's groove is this much deeper, taller and longer than the ridge
 
 
 @dataclass
@@ -583,85 +585,38 @@ def build_loose_box(Lz: Loose, lid_thickness, P: BoxParams, key2d):
     return body, key, dict(deck=deck, top=top, outer=Lz.outer, notch=notch)
 
 
-# ---------------------------------------------------------------- the message (a gift inscription)
-def text_block(lines, cap_h, line_gap=1.6):
-    """Lines of bold text, each centred, cap height cap_h (mm), centred on the origin as a whole."""
-    from matplotlib.font_manager import FontProperties
-    from matplotlib.textpath import TextPath
-    prop = FontProperties(family="DejaVu Sans", weight="bold")
-    # the font size whose capital H is cap_h tall
-    hb = TextPath((0, 0), "H", size=10, prop=prop).get_extents()
-    size = 10 * cap_h / hb.height
-    out = []
-    for k, line in enumerate(lines):
-        if not line.strip():
-            continue
-        g = Polygon()
-        for r in TextPath((0, 0), line, size=size, prop=prop).to_polygons():
-            if len(r) >= 3:
-                g = g.symmetric_difference(Polygon(r).buffer(0))   # even-odd fill
-        x0, _, x1, _ = g.bounds
-        out.append(affinity.translate(g, -(x0 + x1) / 2, -k * cap_h * line_gap))
-    if not out:
-        return Polygon()
-    g = unary_union(out)
-    x0, y0, x1, y1 = g.bounds
-    return affinity.translate(g, -(x0 + x1) / 2, -(y0 + y1) / 2)
+# ---------------------------------------------------------------- the lid's snap fit
+def snap_ridge(xc, length, y_face, inward, zc, half_h, depth):
+    """A V-section ridge along x (centred on xc), standing out of the plane y = y_face by `depth` towards
+    `inward` (+1: +y, -1: -y), between z = zc - half_h and zc + half_h. Its base sits 0.05 mm behind
+    the plane, so a union with the wall behind it merges."""
+    import manifold3d as m3
+    s_ = 1 if inward > 0 else -1
+    pts = [(y_face - s_ * 0.05, zc - half_h), (y_face + s_ * depth, zc), (y_face - s_ * 0.05, zc + half_h)]
+    if Polygon(pts).exterior.is_ccw is False:
+        pts = pts[::-1]
+    m = m3.CrossSection([pts]).extrude(length)            # (u, v, w) = (y, z, x)
+    return m.transform(np.array([[0, 0, 1, xc - length / 2], [1, 0, 0, 0], [0, 1, 0, 0]], float))
 
 
-def fit_text(lines, width, height, max_cap, min_cap):
-    """The text block as big as fits width x height, cap height <= max_cap. Returns (polygon or None
-    if it would be smaller than min_cap, cap height)."""
-    g1 = text_block(lines, 1.0)
-    if g1.is_empty:
-        return None, 0.0
-    x0, y0, x1, y1 = g1.bounds
-    cap = min(max_cap, width / (x1 - x0), height / (y1 - y0))
-    if cap < min_cap:
-        return None, cap
-    return text_block(lines, cap), cap
-
-
-def front_wall_text(outer: Polygon, top, lines, P: BoxParams):
-    """The message debossed into the box's front (-y) wall, reading normally from the front.
-    Returns (Manifold or None, cap height, why not)."""
-    x0, y0, x1, y1 = outer.bounds
-    flat = [x for x, y in outer.exterior.coords if y < y0 + 0.01]
-    width = (max(flat) - min(flat) if len(flat) >= 2 else 0) - 2 * P.msg_margin
-    g, cap = fit_text(lines, width, top - 2 * P.msg_margin, P.msg_max_cap, P.msg_min_cap)
-    if g is None:
-        return None, cap, (f"the front wall has room for {cap:.1f} mm letters, under {P.msg_min_cap:g} mm"
-                           if width > 0 else "the box has no flat front wall")
-    cx = (max(flat) + min(flat)) / 2
-    m = prism(g, 0, P.msg_wall_depth + 0.2)            # text in the (u, v) plane, w = depth
-    m = m.rotate((90, 0, 0))                            # (u, v, w) -> (u, -w, v): v up, depth toward -y
-    m = m.translate((cx, y0 + P.msg_wall_depth, top / 2))
-    return m, cap, ""
-
-
-def lid_underside_text(lid_poly: Polygon, lines, P: BoxParams):
-    """The message to deboss in the lid's bottom face, mirrored so it reads with the lid turned over.
-    (Not a coloured inlay: Bambu Studio only honours per-layer filament changes, which the picture
-    needs, on a plate where every object is in one filament.) Returns (Manifold or None, cap, why not)."""
-    x0, y0, x1, y1 = lid_poly.bounds
-    g, cap = fit_text(lines, 0.8 * (x1 - x0), 0.6 * (y1 - y0), P.msg_max_cap, P.msg_min_cap)
-    if g is None:
-        return None, cap, f"the lid has room for {cap:.1f} mm letters, under {P.msg_min_cap:g} mm"
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    g = affinity.translate(affinity.scale(g, -1, 1, origin=(0, 0)), cx, cy)
-    if not g.within(lid_poly.buffer(-2.0)):
-        return None, cap, "the message does not fit inside the lid"
-    return prism(g, 0, P.msg_lid_depth), cap, ""
-
-
-def floor_text(cavity: Polygon, floor, lines, P: BoxParams):
-    """The message inlaid in the top of the box's floor, reading from above (seen when the box is
-    empty). Returns (Manifold or None, cap height, why not)."""
-    x0, y0, x1, y1 = cavity.bounds
-    g, cap = fit_text(lines, 0.8 * (x1 - x0), 0.6 * (y1 - y0), P.msg_max_cap, P.msg_min_cap)
-    if g is None:
-        return None, cap, f"the floor has room for {cap:.1f} mm letters, under {P.msg_min_cap:g} mm"
-    g = affinity.translate(g, (x0 + x1) / 2, (y0 + y1) / 2)
-    if not g.within(cavity.buffer(-2.0)):
-        return None, cap, "the message does not fit on the floor"
-    return prism(g, floor - P.msg_floor_depth, floor), cap, ""
+def add_snaps(box_m, lid_m, recess: Polygon, lid_poly: Polygon, deck, lid_t, P: BoxParams):
+    """Ridges on the recess's front and back walls (the finger notch is on +x), grooves to match in
+    the lid's edge. Returns (box, lid, a sentence saying what was done)."""
+    rx0, ry0, rx1, ry1 = recess.bounds
+    straight = (rx1 - rx0) - 2 * (P.corner_r + P.ledge)    # the recess's straight run along x
+    length = min(P.snap_len, straight - 4.0)
+    half_h = min(P.snap_half_h, lid_t / 2 - 0.4)
+    if length < 4.0 or half_h < 0.3:
+        return box_m, lid_m, "no snap fit: the box is too small for one"
+    xc, zc = (rx0 + rx1) / 2, lid_t / 2
+    ridge = P.lid_clear + P.snap_interference
+    lx0, ly0, lx1, ly1 = lid_poly.bounds
+    for y_face, s_ in ((ry0, +1), (ry1, -1)):
+        box_m = box_m + snap_ridge(xc, length, y_face, s_, deck + zc, half_h, ridge)
+    for y_face, s_ in ((ly0, +1), (ly1, -1)):
+        # cut from outside the lid's edge inwards; the extra slack lets the ridge seat
+        lid_m = lid_m - snap_ridge(xc, length + 2 * P.snap_slack, y_face - s_ * P.lid_clear, s_, zc,
+                                   half_h + P.snap_slack, P.lid_clear + P.snap_interference + P.snap_slack)
+    return (box_m.simplify(1e-3), lid_m.simplify(1e-3),
+            f"lid snaps in: {length:.0f} mm ridges on the front and back walls reach {P.snap_interference:g} mm "
+            f"into the lid's path and click into grooves in its edge (not printed yet: the fit is untested)")

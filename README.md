@@ -77,8 +77,8 @@ Keep your photos in `photo/`. It's git-ignored, and so are `jobs/` and `test/`.
 | `--focus` | crop centre as fractions of the photo, `x,y` | `0.5,0.5` |
 | `--max-colours` | AMS slots to use | `4` |
 | `--require` | filament names (comma-separated) the colour plan must use, overriding its per-filament penalty | off |
-| `--one-plate` | pieces, lid and box on one plate, one print. Needs a smaller puzzle (a 140 mm square with medium pieces fits; 150 mm does not). The box then prints in the picture's filaments, and its key is cut up into the dark base until the light filament shows | off |
-| `--message` | a gift inscription, lines split by `\|`: debossed on the box's front wall and under the lid, and inlaid in the key's colour on the box's inside floor | off |
+| `--one-plate` | pieces, lid and box on one plate, one print. Without `--size` it finds the largest puzzle that fits (about 3 minutes; 153 mm for a square with medium pieces). The box then prints in the picture's filaments, and its key is cut up into the dark base until the light filament shows | off |
+| `--message` | a gift inscription, lines split by `\|`: a caption along the bottom of the lid's picture, white letters outlined in the darkest filament | off |
 | `--gap` | total clearance between pieces, mm | `0.4` (printed and confirmed) |
 | `--rotate` | rotate the tiling, degrees | `0` |
 | `--test N` | fit test: slice only the N interlocking pieces nearest the middle (no lid, no box) | off |
@@ -161,6 +161,7 @@ If any check fails, the job is marked `PROBLEMS`. Don't print it.
 | Piece to piece | 0.4 mm total gap | **Printed, fits well** (four-piece Spectre test, 2026-12-21) |
 | Loose box | 1 mm between pieces in the packing, 1 mm headroom, 1.5 mm ledge for the lid | Not printed yet |
 | Lid in box recess | 0.35 mm per side | Not printed yet |
+| Lid snap (loose box) | 12 mm V ridge on front and back walls, 0.25 mm interference, groove 0.15 mm bigger | Not printed yet: too tight, the lid won't go in; too loose, no click |
 | Key numbers | at least 3 mm tall, 80% width, inlaid 2 layers | Not printed yet |
 | Piece in well (`--box wells`) | 0.7 mm per side, 0.8 mm walls between wells | Not printed yet |
 

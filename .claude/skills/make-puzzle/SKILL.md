@@ -14,11 +14,12 @@ description: Use when the user gives a photo and wants a puzzle made, asks which
    - **Pieces:** small has 30 mm tiles (128 pieces at 200 mm square), medium 42 mm (about 70),
      large 58 mm (about 35).
    - **One print?** `--one-plate` puts the pieces, lid and box on one plate. It needs a smaller
-     puzzle: a 140 mm square with medium pieces fits (`plate.png` shows the layout); 150 mm
+     puzzle. Leave out `--size` and it finds the largest that fits (153 mm for a medium square;
+     about 3 minutes of 2D tries before the cutting). `plate.png` shows the layout; 150 mm
      doesn't. The box then has colour bands and a cut key (light lines on a dark bottom).
-   - **Gift?** `--message "To …|from …|Christmas 2026"`: lines split by `|`. It goes on the box's
-     front wall (debossed), the inside floor (inlaid in the key's colour) and under the lid
-     (debossed, mirrored). A place with no room for 3 mm letters is skipped and logged.
+   - **Gift?** `--message "To …|from …|Christmas 2026"`: lines split by `|`. It becomes a caption
+     along the bottom of the lid's picture (white, outlined in the darkest filament, 3.5–7 mm
+     letters); nothing on the box or the pieces. Check it in `predicted_lid.png`.
    - **More filaments than the solver picks:** each extra filament must save 0.6 ΔE, so it often
      stops at 3. To use a set anyway: `--require "name,name,…"`, after comparing the predictions.
    - **Crop:** if the subject isn't centred, set `--focus x,y` as fractions of the photo.

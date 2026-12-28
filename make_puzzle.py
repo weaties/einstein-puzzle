@@ -10,10 +10,11 @@
 --shape   square | rectangle | round | oval | hexagon | heart   (--size = longest side, mm)
 --pieces  small (30 mm tiles, as the fit test) | medium (42 mm) | large (58 mm)
 --message "Happy birthday, Sam|June 2027"      a gift inscription ("|" or "\\n" between lines):
-          debossed in the box's front wall and inlaid under the lid in the lightest filament
---one-plate  pieces, lid and box together on one plate (one print; the puzzle must be small enough,
-          about 140 mm or less). The box is printed in the picture's filaments, so its key is cut up
-          into the dark base until the lightest filament shows: light lines on a dark bottom.
+          a caption in the lid's picture, along the bottom (white letters, dark outline)
+--one-plate  pieces, lid and box together on one plate (one print). Without --size it finds the largest
+          puzzle that fits (a few minutes; about 150 mm for a square with medium pieces). The
+          box is printed in the picture's filaments, so its key is cut up into the dark base
+          until the lightest filament shows: light lines on a dark bottom.
 --box     loose (default): the smallest box that holds the pieces flat in a few layers, the picture
           on its lid and the solution key, shrunk as far as its numbers stay legible, inlaid in its
           bottom.  wells: a box as big as the puzzle with a tile-shaped well per stack of pieces.
@@ -103,6 +104,34 @@ def sample(img, rect, nx, ny, gray):
     return im.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
 
 
+CAPTION_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+
+
+def caption(im, lines, P):
+    """Draw the message into the lid's sampled picture (PITCH mm a pixel), centred along the bottom
+    inside the frame: white letters outlined in black, so the height map makes them the lightest
+    filament on the darkest whatever the photo is there. Returns the cap height (mm), or None."""
+    ppm = 1 / PITCH
+    d = ImageDraw.Draw(im)
+    margin = (P.lid_frame + 2.0) * ppm
+    stroke = max(2, round(0.75 * ppm))
+    for cap in np.arange(P.msg_max_cap, P.msg_min_cap - 1e-6, -0.25):
+        try:
+            font = ImageFont.truetype(CAPTION_FONT, int(round(cap / 0.716 * ppm)))   # Arial: caps 0.716 em
+        except OSError:
+            return None
+        if max(d.textlength(l, font=font) for l in lines) + 2 * stroke <= im.width - 2 * margin:
+            break
+    else:
+        return None
+    line_h = cap * 1.55 * ppm
+    base = im.height - margin - 0.3 * cap * ppm - stroke         # room for descenders
+    for k, l in enumerate(reversed(lines)):
+        d.text((im.width / 2, base - k * line_h), l, font=font, anchor="ms", fill=(255, 255, 255),
+               stroke_width=stroke, stroke_fill=(0, 0, 0))
+    return float(cap)
+
+
 # ---------------------------------------------------------------- drawing helpers for overview.png
 def draw_polys(d, polys, tf, hole="white", **kw):
     for g in polys:
@@ -114,11 +143,14 @@ def draw_polys(d, polys, tf, hole="white", **kw):
                 d.polygon([tf(x, y) for x, y in r.coords], fill=hole)
 
 
-def overview(path, pred_lid, lid_poly, L, layout_polys, outer, key2d, tiles, plan, title, info_lines):
+def overview(path, pred_lid, lid_poly, L, layout_polys, outer, key2d, tiles, plan, title, info_lines,
+             key_colours=("black", "white")):
+    import textwrap
+    info_lines = [w_ for line in info_lines for w_ in (textwrap.wrap(line, 160, subsequent_indent="    ") or [""])]
     x0, y0, x1, y1 = outer.bounds
     S = max(3.0, 560 / (x1 - x0))  # px per mm; small boxes drawn bigger so the panel titles fit
     pw, ph = int((x1 - x0) * S) + 40, int((y1 - y0) * S) + 70
-    W = Image.new("RGB", (pw * 3, ph + 30 + 22 * len(info_lines)), "white")
+    W = Image.new("RGB", (pw * 3, ph + 50 + 22 * len(info_lines)), "white")
     d = ImageDraw.Draw(W)
     try:
         font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 22)
@@ -158,8 +190,8 @@ def overview(path, pred_lid, lid_poly, L, layout_polys, outer, key2d, tiles, pla
                fill="black", font=font)
     # 3. key, as read when the box is turned over (= the top view of the solved puzzle)
     tf = tf_at(2 * pw)
-    draw_polys(d, [outer], tf, fill="white", outline="#777")
-    draw_polys(d, [key2d], tf, fill="black", hole="white")
+    draw_polys(d, [outer], tf, fill=key_colours[1], outline="#777")
+    draw_polys(d, [key2d], tf, fill=key_colours[0], hole=key_colours[1])
     d.text((2 * pw + 20, 12), "underside key (box turned over)", fill="black", font=font)
     yy = ph + 10
     d.text((20, yy), title, fill="black", font=font)
@@ -169,13 +201,42 @@ def overview(path, pred_lid, lid_poly, L, layout_polys, outer, key2d, tiles, pla
 
 
 # ---------------------------------------------------------------- main
+def pack_plate(pieces2d, lid_poly, outer, bed_area):
+    """Lay the puzzle, its lid and its box out on one plate: the assembled puzzle beside the lid and
+    box if it fits, else the lid and box first and each piece on its own in the space left. Returns
+    moves (piece index -> (angle, dx, dy, placed)), the centroid each move is about, the lid's and
+    box's (move, centroid), the placed footprints, and how; or None."""
+    foot = [unary_union(pieces2d).convex_hull.buffer(1.0), lid_poly, outer]
+    cents = [(g.centroid.x, g.centroid.y) for g in foot]
+    centred = lambda gs, cs: [affinity.translate(g, -cx, -cy) for g, (cx, cy) in zip(gs, cs)]
+    n = len(pieces2d)
+    placed = bx.pack(bed_area, centred(foot, cents), PLATE_SPACING, 1.0, 24)
+    if placed is not None:
+        return dict(moves={i: placed[0] for i in range(n)}, pcent={i: cents[0] for i in range(n)},
+                    lid=(placed[1], cents[1]), box=(placed[2], cents[2]), layout=[q for *_, q in placed],
+                    how="the puzzle assembled, beside the lid and the box")
+    two = bx.pack(bed_area, centred(foot[1:], cents[1:]), PLATE_SPACING, 1.0, 24)
+    if two is None:
+        return None
+    rest = bed_area.difference(unary_union([q.buffer(PLATE_SPACING) for *_, q in two]))
+    pc = [(g.centroid.x, g.centroid.y) for g in pieces2d]
+    each = bx.pack(rest, centred(pieces2d, pc), PLATE_PIECE_SPACING, 0.5, 24, partial=True)
+    if not each or any(e is None for e in each):
+        return None
+    return dict(moves={i: each[i] for i in range(n)}, pcent={i: pc[i] for i in range(n)},
+                lid=(two[0], cents[1]), box=(two[1], cents[2]),
+                layout=[q for *_, q in each] + [q for *_, q in two],
+                how=f"lid and box placed, then the {n} pieces one by one, >= {PLATE_PIECE_SPACING:g} mm apart")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("photo", type=Path)
     ap.add_argument("--colour", "--color", dest="colour", choices=("gray", "grey", "color", "colour"), default="gray")
     ap.add_argument("--shape", choices=SHAPES, default="square")
     ap.add_argument("--pieces", choices=tuple(PIECE_SIZES), default="small")
-    ap.add_argument("--size", type=float, default=200.0, help="longest side of the puzzle, mm (default 200)")
+    ap.add_argument("--size", type=float,
+                    help="longest side of the puzzle, mm (default 200; with --one-plate, the largest that fits)")
     ap.add_argument("--aspect", type=float, help="width/height for rectangle and oval (default: the photo's, 1.2..1.6)")
     ap.add_argument("--focus", default="0.5,0.5", help="crop centre in the photo, fractions x,y (default middle)")
     ap.add_argument("--tile", choices=("spectre", "hat"), default="spectre")
@@ -191,14 +252,19 @@ def main():
     ap.add_argument("--rotate", type=float, default=0.0, help="rotate the tiling, degrees")
     ap.add_argument("--name", help="job name (default: photo-shape-pieces-colour)")
     ap.add_argument("--one-plate", action="store_true",
-                    help="put the pieces, the lid and the box on one plate (a smaller puzzle; see --size)")
+                    help="put the pieces, the lid and the box on one plate; without --size, the largest puzzle that fits")
     ap.add_argument("--message", default="",
-                    help='a gift inscription, lines split by "|": debossed in the box\'s front wall, inlaid under the lid')
+                    help='a gift inscription, lines split by "|": a caption in the lid\'s picture')
     ap.add_argument("--no-slice", action="store_true", help="skip Bambu Studio (geometry and previews only)")
     ap.add_argument("--test", type=int, metavar="N",
                     help="fit test: slice only the N interlocking pieces nearest the middle (no lid, no box)")
     a = ap.parse_args()
     colour = a.colour in ("color", "colour")
+    if a.one_plate and a.box != "loose":
+        sys.exit("--one-plate needs the loose box (a wells box is as big as the puzzle)")
+    find_size = a.one_plate and a.size is None
+    if a.size is None:
+        a.size = 200.0 if not a.one_plate else 100.0   # one plate: provisional, for the shape's proportions
     t_start = time.time()
 
     img = ImageOps.exif_transpose(Image.open(a.photo)).convert("RGB")
@@ -212,7 +278,8 @@ def main():
     name = a.name or f"{a.photo.stem}-{a.shape}-{a.pieces}-{'color' if colour else 'gray'}"
     out = HERE / "jobs" / name
     out.mkdir(parents=True, exist_ok=True)
-    log(f"== {name}: {a.shape} {w:.0f} x {h:.0f} mm, {a.tile} {a.pieces} ({tile_size:g} mm tiles), "
+    log(f"== {name}: {a.shape} " + ("(largest size that fits one plate)" if find_size else f"{w:.0f} x {h:.0f} mm")
+        + f", {a.tile} {a.pieces} ({tile_size:g} mm tiles), "
         f"{'colour' if colour else 'grey'}")
 
     # 1. colours
@@ -242,20 +309,6 @@ def main():
         shop_plan = cp.solve(pic, owned + catalogue, max_colours=a.max_colours)
         log(f"  best overall: {' -> '.join(f.name for f in shop_plan.filaments)}, error {shop_plan.error:.1f}")
 
-    # 2. relief and pieces
-    nx, ny = int(round(w / PITCH)) + 1, int(round(h / PITCH)) + 1
-    Z = cp.heights(sample(img, rect, nx, ny, gray=not colour), plan)
-    tm = relief_mesh(Z, sx0, sy0, PITCH)
-    src = to_manifold(tm)
-    log(f"relief: {w:.0f} x {h:.0f} mm, z {Z.min():.2f}..{Z.max():.2f}, {len(tm.faces)} triangles")
-    res = cz.cut_pieces(src, 0.0, float(Z.max()), S, a.tile, tile_size, a.gap, a.edge, a.rotate,
-                        emboss_depth=0.4, base_top=plan.base, log=log)
-    tiles, pieces2d, pieces, rows = res["tiles"], res["pieces2d"], res["pieces"], res["rows"]
-    problems = list(res["problems"])
-    n_edge = sum(res["edge"])
-    log(f"pieces: {len(pieces)} ({n_edge} edge, {len(pieces) - n_edge} interior)")
-
-    # 3. box layout, box, key, lid
     P = bx.BoxParams()
     one = a.one_plate
     if one:
@@ -279,6 +332,72 @@ def main():
             f"{pz:.2f} mm is the first in {plan.filaments[light_i].name}); floor {P.floor:.2f} mm")
     thickness = plan.top
     lid_t = plan.top + P.lid_base_extra
+    if one:
+        import print_job as pj
+        bx0, by0, bx1, by1 = pj.printable_box(bed=BED)     # where every nozzle reaches
+        bed_area = shapely.geometry.box(bx0 + PLATE_MARGIN, by0 + PLATE_MARGIN, bx1 - PLATE_MARGIN, by1 - PLATE_MARGIN)
+        log(f"one plate: printable area x {bx0:g}..{bx1:g}, y {by0:g}..{by1:g} mm")
+
+        def plate_fit(size, quiet=True):
+            """Tile, plan the box and pack the plate for a puzzle of this size, in 2D only."""
+            q = (lambda *_, **__: None) if quiet else log
+            S_ = outline(a.shape, size, a.aspect or 4 / 3)
+            t2 = cz.tile_2d(S_, a.tile, tile_size, a.gap, a.edge, a.rotate, log=q)
+            try:
+                L_ = bx.plan_loose(S_, t2["tiles"], t2["pieces2d"], t2["edge"], t2["frames"], thickness, lid_t,
+                                   BED, P, log=q)
+            except SystemExit:
+                return None, len(t2["tiles"])
+            return pack_plate(t2["pieces2d"], L_.recess.buffer(-P.lid_clear), L_.outer, bed_area), len(t2["tiles"])
+
+    if find_size:
+        # the largest puzzle (whole mm) that fits beside its lid and box: a bisection, then a look a
+        # few mm above it (the tiling changes with size, so fitting is not strictly monotonic)
+        lo, hi = int(2 * tile_size), int(min(bx1 - bx0, by1 - by0) - 2 * PLATE_MARGIN)
+        log(f"one plate: finding the largest {a.shape} puzzle that fits ({lo}..{hi} mm) ...")
+        t0 = time.time()
+        tried = {}
+
+        def ok(size):
+            if size not in tried:
+                lay, n = plate_fit(size)
+                tried[size] = lay is not None
+                log(f"  {size} mm, {n} pieces: " + (("fits, " + lay["how"]) if lay else "does not fit"))
+            return tried[size]
+        # (a very small puzzle can fail too, its few pieces having no box: step up to the first fit)
+        while not ok(lo):
+            lo += 20
+            if lo >= hi:
+                sys.exit("--one-plate: no puzzle size fits on one plate with its lid and box")
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if ok(mid) else (lo, mid)
+        best = lo
+        for size in range(best + 1, best + 4):
+            if ok(size):
+                best = size
+        a.size = float(best)
+        S = outline(a.shape, a.size, a.aspect or 4 / 3)
+        sx0, sy0, sx1, sy1 = S.bounds
+        w, h = sx1 - sx0, sy1 - sy0
+        rect = crop_box(img.size, w / h, focus)
+        log(f"one plate: {best} mm is the largest that fits ({w:.0f} x {h:.0f} mm; {len(tried)} sizes tried, "
+            f"{time.time() - t0:.0f} s)")
+
+    # 2. relief and pieces
+    nx, ny = int(round(w / PITCH)) + 1, int(round(h / PITCH)) + 1
+    Z = cp.heights(sample(img, rect, nx, ny, gray=not colour), plan)
+    tm = relief_mesh(Z, sx0, sy0, PITCH)
+    src = to_manifold(tm)
+    log(f"relief: {w:.0f} x {h:.0f} mm, z {Z.min():.2f}..{Z.max():.2f}, {len(tm.faces)} triangles")
+    res = cz.cut_pieces(src, 0.0, float(Z.max()), S, a.tile, tile_size, a.gap, a.edge, a.rotate,
+                        emboss_depth=0.4, base_top=plan.base, log=log)
+    tiles, pieces2d, pieces, rows = res["tiles"], res["pieces2d"], res["pieces"], res["rows"]
+    problems = list(res["problems"])
+    n_edge = sum(res["edge"])
+    log(f"pieces: {len(pieces)} ({n_edge} edge, {len(pieces) - n_edge} interior)")
+
+    # 3. box layout, box, key, lid
     loose = a.box == "loose"
     if loose:
         L = bx.plan_loose(S, tiles, pieces2d, res["edge"], res["frames"], thickness, lid_t, BED, P, log=log)
@@ -310,44 +429,35 @@ def main():
         if lrect[0] < 0 or lrect[1] < 0 or lrect[0] + lrect[2] > img.width or lrect[1] + lrect[3] > img.height:
             lrect = rect
     lnx, lny = int(round((lx1 - lx0) / PITCH)) + 1, int(round((ly1 - ly0) / PITCH)) + 1
-    Zl = cp.heights(sample(img, lrect, lnx, lny, gray=not colour), plan)
+    lid_img = sample(img, lrect, lnx, lny, gray=not colour)
+    # the message: a caption in the lid's picture, along its bottom edge (nowhere else)
+    msg_lines = [l.strip() for l in re.split(r"\||\\n|\n", a.message)] if a.message.strip() else []
+    msg_where = []
+    if msg_lines:
+        cap = caption(lid_img, msg_lines, P)
+        if cap:
+            msg_where.append(f"a caption along the bottom of the lid's picture: white letters {cap:.1f} mm tall, "
+                             "outlined in the darkest filament")
+        else:
+            problems.append(f"message: no room for it in the lid's picture with letters >= {P.msg_min_cap:g} mm")
+        log(f"  message {msg_lines}: " + ("; ".join(msg_where) or "left off"))
+    Zl = cp.heights(lid_img, plan).astype(float)
+    # a full-height frame round the picture, so the lid has a solid edge (for the snap's groove)
+    gx = lx0 + np.arange(lnx) * PITCH
+    gy = ly0 + (lny - 1 - np.arange(lny)) * PITCH                  # rows top-down
+    GX, GY = np.meshgrid(gx, gy)
+    near_edge = shapely.distance(lid_poly.exterior, shapely.points(GX.ravel(), GY.ravel())).reshape(GX.shape)
+    Zl[(near_edge < P.lid_frame) | ~shapely.contains_xy(lid_poly, GX, GY)] = plan.top
     lid_m = to_manifold(relief_mesh(Zl, lx0, ly0, PITCH, extra_base=P.lid_base_extra)) ^ cz.prism(lid_poly, -1, lid_t + 2)
     lid_m = lid_m.simplify(1e-3)
-    # the message: debossed in the box's front wall and under the lid, inlaid in the key's filament
-    # on the box's inside floor (loose box)
-    msg_lines = [l.strip() for l in re.split(r"\||\\n|\n", a.message)] if a.message.strip() else []
-    msg_m, msg_where = None, []
-    if msg_lines:
-        wall_m, cap, why = bx.front_wall_text(bi["outer"], bi["top"], msg_lines, P)
-        if wall_m is not None:
-            box_m = (box_m - wall_m).simplify(1e-3)
-            msg_where.append(f"box front wall, debossed {P.msg_wall_depth:g} mm, letters {cap:.1f} mm")
-        else:
-            log(f"  message: not on the box ({why})")
-        if loose:
-            fm, cap, why = bx.floor_text(L.cavity, P.floor, msg_lines, P)
-            if fm is not None:
-                box_m = (box_m - fm).simplify(1e-3)
-                if one:   # no second filament in the box: the floor message is debossed
-                    msg_where.append(f"inside floor of the box, debossed {P.msg_floor_depth:g} mm, letters {cap:.1f} mm")
-                else:
-                    msg_m = fm.simplify(1e-3)
-                    msg_where.append(f"inside floor of the box, inlaid {P.msg_floor_depth:g} mm in the key's filament, "
-                                     f"letters {cap:.1f} mm")
-            else:
-                log(f"  message: not on the floor ({why})")
-        lm, cap, why = bx.lid_underside_text(lid_poly, msg_lines, P)
-        if lm is not None:
-            lid_m = (lid_m - lm).simplify(1e-3)
-            msg_where.append(f"under the lid, debossed {P.msg_lid_depth:g} mm, letters {cap:.1f} mm")
-        else:
-            log(f"  message: not under the lid ({why})")
-        if not msg_where:
-            problems.append("message: no room for it on the box or the lid at a legible size")
-        log(f"  message {msg_lines}: " + ("; ".join(msg_where) or "left off"))
+    snap_note = ""
+    if loose:
+        box_m, lid_m, snap_note = bx.add_snaps(box_m, lid_m, L.recess, lid_poly, bi["deck"], lid_t, P)
+        log(f"  {snap_note}")
+    msg_m = None
     if one:
         key_m = None   # the key is the cut in the box's bottom, not a part
-    for nm, m in (("box", box_m), ("key", key_m), ("lid", lid_m), ("message", msg_m)):
+    for nm, m in (("box", box_m), ("key", key_m), ("lid", lid_m)):
         if m is None:
             continue
         if not closed(m):
@@ -385,52 +495,24 @@ def main():
     cz.write_3mf(out / "lid.3mf", lid_objs)
     # box and key are two parts of one object, so the slicer sees a solid floor (as separate objects
     # it analyses the key's lattice of holes as overhangs and takes hours)
-    # (the floor message is a third part, in the key's filament: Bambu calls the parts box, box_2, box_3)
     if one:
         box_objs, box_groups = [("box", on_bed(box_m))], {}
     else:
-        box_objs = [("box body", on_bed(box_m)), ("key", on_bed(key_m))] + (
-            [("floor message", on_bed(msg_m))] if msg_m is not None else [])
+        box_objs = [("box body", on_bed(box_m)), ("key", on_bed(key_m))]
         box_groups = {"box": [nm for nm, _ in box_objs]}
     cz.write_3mf(out / "box.3mf", box_objs, box_groups)
     plate_objs = None
     if one:
         # the assembled puzzle, the lid and the box, packed onto one bed; if that doesn't fit, the lid
         # and the box first, then each piece on its own in the space left
-        import print_job as pj
-        bx0, by0, bx1, by1 = pj.printable_box(bed=BED)     # where every nozzle reaches
-        bed_area = shapely.geometry.box(bx0 + PLATE_MARGIN, by0 + PLATE_MARGIN, bx1 - PLATE_MARGIN, by1 - PLATE_MARGIN)
-        log(f"one plate: printable area x {bx0:g}..{bx1:g}, y {by0:g}..{by1:g} mm")
-        foot = [unary_union(pieces2d).convex_hull.buffer(1.0), lid_poly, bi["outer"]]
-        cents = [(g.centroid.x, g.centroid.y) for g in foot]
-        centred = lambda gs, cs: [affinity.translate(g, -cx, -cy) for g, (cx, cy) in zip(gs, cs)]
-        placed = bx.pack(bed_area, centred(foot, cents), PLATE_SPACING, 1.0, 24)
-        if placed is not None:
-            moves = {i: placed[0] for i in range(len(pieces))}
-            pcent = {i: cents[0] for i in range(len(pieces))}
-            lid_mv, box_mv = (placed[1], cents[1]), (placed[2], cents[2])
-            plate_layout = [q for *_, q in placed]
-            log("one plate: the puzzle assembled, beside the lid and the box")
-        else:
-            two = bx.pack(bed_area, centred(foot[1:], cents[1:]), PLATE_SPACING, 1.0, 24)
-            rest = bed_area.difference(unary_union([q.buffer(PLATE_SPACING) for *_, q in two])) if two else None
-            pc = [(g.centroid.x, g.centroid.y) for g in pieces2d]
-            each = (bx.pack(rest, centred(pieces2d, pc), PLATE_PIECE_SPACING, 0.5, 24, partial=True)
-                    if rest is not None else None)
-            n_fit = sum(e is not None for e in each) if each else 0
-            if n_fit < len(pieces):
-                each = None
-                log(f"one plate: lid and box {'placed' if two else 'do not fit'}; {n_fit} of {len(pieces)} pieces fit beside them")
-            if each is None:
-                need = sum(g.area for g in pieces2d) + lid_poly.area + bi["outer"].area
-                sys.exit(f"--one-plate: the {len(pieces)} pieces ({w:.0f} x {h:.0f} mm puzzle), the lid and the box "
-                         f"({box_w:.0f} x {box_h:.0f} mm) do not fit on one {BED[0]:g} x {BED[1]:g} mm plate "
-                         f"({need / bed_area.area:.0%} of it before spacing). Try a smaller --size.")
-            moves = {i: each[i] for i in range(len(pieces))}
-            pcent = {i: pc[i] for i in range(len(pieces))}
-            lid_mv, box_mv = (two[0], cents[1]), (two[1], cents[2])
-            plate_layout = [q for *_, q in each] + [q for *_, q in two]
-            log(f"one plate: lid and box placed, then the {len(pieces)} pieces one by one, >= {PLATE_PIECE_SPACING:g} mm apart")
+        lay = pack_plate(pieces2d, lid_poly, bi["outer"], bed_area)
+        if lay is None:
+            need = sum(g.area for g in pieces2d) + lid_poly.area + bi["outer"].area
+            sys.exit(f"--one-plate: the {len(pieces)} pieces ({w:.0f} x {h:.0f} mm puzzle), the lid and the box "
+                     f"({box_w:.0f} x {box_h:.0f} mm) do not fit on one {BED[0]:g} x {BED[1]:g} mm plate "
+                     f"({need / bed_area.area:.0%} of it before spacing). Leave out --size to find the largest that fits.")
+        moves, pcent, lid_mv, box_mv, plate_layout = (lay[k] for k in ("moves", "pcent", "lid", "box", "layout"))
+        log(f"one plate: {lay['how']}")
 
         def put(m, mv, c):
             ang, dx, dy, _ = mv
@@ -568,11 +650,8 @@ def main():
             if got != want:
                 problems.append(f"{nm}: filament changes {got} (layer z, T#) != planned {want}")
         bt = jobs["box"]["tool_changes"]
-        in_msg = lambda z: msg_m is not None and P.floor - P.msg_floor_depth - 0.01 <= z <= P.floor + BOX_LAYER + 0.01
-        if any(z > P.key_depth + 0.21 and not in_msg(z) for z, t in bt):
-            problems.append(f"box: filament changes outside the key (and floor message) layers: {bt}")
-        if msg_m is not None and not any(in_msg(z) and t == dark - 1 for z, t in bt):
-            problems.append(f"box: the floor message is not printed in the key's filament: {bt}")
+        if any(z > P.key_depth + 0.21 for z, t in bt):
+            problems.append(f"box: filament changes outside the key layers: {bt}")
 
     # 6. README + overview
     if loose:
@@ -591,7 +670,8 @@ def main():
     if msg_lines:
         info.append(f"message \"{' / '.join(msg_lines)}\": " + ("; ".join(msg_where) or "left off (no room)"))
     overview(out / "overview.png", pred_lid, lid_poly, L, None, bi["outer"], key2d, tiles, plan,
-             f"{name}", info)
+             f"{name}", info,
+             key_colours=("#f2f2f2", "#222") if one else ("black", "white"))
     md = [f"# {name}", "",
           f"{a.shape} {w:.0f} x {h:.0f} mm, {len(pieces)} {a.tile} pieces ({a.pieces}, {tile_size:g} mm tiles, "
           f"{a.gap:g} mm gap), {'colour' if colour else 'grey'}. Made {time.strftime('%Y-%m-%d %H:%M')} by make_puzzle.py.",
@@ -651,16 +731,12 @@ def main():
            f"- {P.pocket_clear:g} mm clearance per side; each well is as deep as its stack "
            f"({thickness:g} mm a piece + {P.well_extra:g})",
            f"- lid drops into a {P.lid_clear:g} mm-per-side recess and rests on the deck; finger notch on the right",
+           *([f"- {snap_note}"] if snap_note else []),
            "- underside: piece outlines and numbers, mirrored so they read correctly with the box turned over; "
            "the numbers match the ones under each piece", ""]
     if msg_lines:
         md += ["## Message", "", *[f"> {l}" for l in msg_lines], ""]
         md += [f"- {w_}" for w_ in msg_where] or ["- left off: no room for legible letters"]
-        if msg_m is not None:
-            md.append(f"- on the floor it is {fil[dark - 1].name} on {fil[light - 1].name}, the same as the key: you "
-                      "see it when the box is empty")
-        if any(w_.startswith("under the lid") for w_ in msg_where):
-            md.append("- under the lid it is mirrored, so it reads with the lid turned over")
         md.append("")
     md += ["## Checks", ""]
     md += ([f"- {p}" for p in problems] or [

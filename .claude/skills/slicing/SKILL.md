@@ -65,8 +65,8 @@ that; a coarser `PITCH` or more smoothing of the height map might.
 - **Per-layer filament changes vanish on a plate with a second filament.** Bambu Studio only
   applies them (`MultiAsSingle`) when every object on the plate uses one filament. A message
   inlaid under the lid, as a part or as a separate object, silently removed the picture's colour
-  changes. So the lid's message is debossed, and the coloured message is on the box plate, which
-  has no layer changes. The swap check in `make_puzzle.py` catches this.
+  changes. So anything coloured on the lid must be part of its relief (the message is now a
+  caption drawn into the picture). The swap check in `make_puzzle.py` catches this.
 
 - **A headless slice hangs forever at "glfwInit Success".** After a Bambu Studio crash, macOS
   wants to ask "reopen windows?" at the next launch. Nobody sees that prompt in a CLI run, so the CLI

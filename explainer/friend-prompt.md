@@ -121,12 +121,15 @@ key → slice → README with what to load and print.
 - Box in the lightest filament, key in the darkest, with a check that they contrast at least 3:1.
 
 **Gift message (optional)**
-- **Front wall of the box:** debossed 0.6 mm, so it's visible on a shelf. Fit the lines to the
-  flat part of the wall, letters 3 to 8 mm.
-- **Inside floor of the box:** inlaid 0.4 mm in the key's filament, as another part of the box
-  object. It's seen when the box is empty.
-- **Underside of the lid:** debossed 0.4 mm and mirrored. It can't be a coloured inlay there; see
-  the slicing note on per-layer changes.
+- A caption along the bottom of the lid's picture: draw it into the image before the height map,
+  white letters (3.5 to 7 mm) with a dark outline, so they print in the lightest filament on the
+  darkest whatever the photo is there. Nothing on the box or the pieces.
+- Don't make it a separate coloured part under the lid: see the slicing note on per-layer changes.
+
+**Lid snap fit**
+- A 2 mm full-height frame round the lid's picture gives it a solid edge.
+- A short V ridge on the recess's front and back walls reaches about 0.25 mm into the lid's path
+  and clicks into a matching groove in the lid's edge. Untested: print a coupon first.
 
 **Box, alternative: a well for every stack**
 - The footprint follows the puzzle outline plus a small margin.

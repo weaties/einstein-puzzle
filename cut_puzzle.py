@@ -400,12 +400,10 @@ def write_preview(path, hm, hm_origin, tiles, pieces, labels, mirrored_n, outlin
 
 
 # ---------------------------------------------------------------- the cut, as a function
-def cut_pieces(src, zmin, zmax, footprint, tile, tile_size, gap, edge="jagged", rotate=0.0,
-               emboss_depth=0.4, base_top=None, log=print):
-    """Tile the footprint and cut the relief manifold into pieces.
-    Returns dict: tiles [(poly, mirrored)], pieces2d, pieces (Manifold), labels, rows, level, outline,
-    edge (bool per piece: touches the outline or is not a whole tile), problems."""
-    base_top = zmin + 0.8 if base_top is None else base_top
+def tile_2d(footprint, tile, tile_size, gap, edge="jagged", rotate=0.0, log=print):
+    """The 2D half of cut_pieces: tiles [(poly, mirrored)] in key order, each piece's outline (inset
+    by gap/2), its tile frame, whether it is an edge piece, the tiling level and outline. Cheap: used
+    to try puzzle sizes before cutting anything."""
     tiles, level, parents = make_patch(tile, footprint, tile_size, rotate, edge)
     tiles = number_order(tiles, tile_size)
     # each piece's tile frame (prototype -> placed), from the whole tile it was clipped from
@@ -429,6 +427,19 @@ def cut_pieces(src, zmin, zmax, footprint, tile, tile_size, gap, edge="jagged", 
         q = q.buffer(-0.3, join_style="round").buffer(0.3, join_style="round").intersection(q)
         return max(getattr(q, "geoms", [q]), key=lambda g: g.area)
     pieces2d = [shrink(p) for p, _ in tiles]
+    return dict(tiles=tiles, level=level, frames=frames, outline=outline, mirrored_n=mirrored_n,
+                edge=is_edge, pieces2d=pieces2d)
+
+
+def cut_pieces(src, zmin, zmax, footprint, tile, tile_size, gap, edge="jagged", rotate=0.0,
+               emboss_depth=0.4, base_top=None, log=print):
+    """Tile the footprint and cut the relief manifold into pieces.
+    Returns dict: tiles [(poly, mirrored)], pieces2d, pieces (Manifold), labels, rows, level, outline,
+    edge (bool per piece: touches the outline or is not a whole tile), problems."""
+    base_top = zmin + 0.8 if base_top is None else base_top
+    t2 = tile_2d(footprint, tile, tile_size, gap, edge, rotate, log)
+    tiles, level, frames, outline = t2["tiles"], t2["level"], t2["frames"], t2["outline"]
+    mirrored_n, is_edge, pieces2d = t2["mirrored_n"], t2["edge"], t2["pieces2d"]
     zlo, zhi = zmin - 1.0, zmax + 1.0
     if emboss_depth and base_top - zmin - emboss_depth < 0.24:
         log(f"WARNING: base is {base_top - zmin:.2f} mm; a {emboss_depth} mm number leaves "
